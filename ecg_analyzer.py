@@ -1,7 +1,7 @@
 """
 ECG心电信号快速分析工具
 BioSignal Analyzer — 基于 MIT-BIH 数据库的心电信号处理
-Author: 杨文杰
+Author: enjie-Y
 """
 
 import numpy as np
@@ -364,7 +364,34 @@ def interactive_menu():
 
 
 # ============================================================
-# 7. 命令行入口 (python ecg_analyzer.py --csv xxx.csv --fs 500)
+# 7. API 入口 — 供 Flask Dashboard 调用
+# ============================================================
+def run_analysis(record_no=100):
+    """供外部调用的分析接口，返回结果字典"""
+    import os as _os
+    ecg, fs = load_ecg_data('mitdb', record_name=str(record_no))
+    ecg_clean = preprocess_ecg(ecg, fs)
+    r_peaks = detect_r_peaks(ecg_clean, fs)
+    hr_valid, rr_valid = calculate_heart_rate(r_peaks, fs)
+
+    mean_hr = float(np.mean(hr_valid)) if len(hr_valid) > 0 else 0.0
+    sdnn = float(np.std(rr_valid) * 1000) if len(rr_valid) > 0 else 0.0
+
+    out_dir = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'output')
+    _os.makedirs(out_dir, exist_ok=True)
+    out_file = _os.path.join(out_dir, f'ecg_report_{record_no}.png')
+    visualize(ecg, ecg_clean, r_peaks, fs, hr_valid, rr_valid, output_file=out_file)
+
+    return {
+        'bpm': round(mean_hr, 1),
+        'sdnn': round(sdnn, 1),
+        'r_peaks': len(r_peaks),
+        'plot_path': out_file,
+    }
+
+
+# ============================================================
+# 8. 命令行入口 (python ecg_analyzer.py --csv xxx.csv --fs 500)
 # ============================================================
 def main():
     # 如果传了命令行参数 → 命令行模式；否则 → 交互菜单
